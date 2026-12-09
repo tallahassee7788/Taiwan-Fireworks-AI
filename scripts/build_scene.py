@@ -1,6 +1,6 @@
 import json, urllib.request, urllib.parse, time
 from pathlib import Path
-q='[out:json][timeout:120];(way["natural"="water"](25.12,121.38,25.21,121.47);relation["natural"="water"](25.12,121.38,25.21,121.47);way["waterway"="riverbank"](25.12,121.38,25.21,121.47);way["building"](25.125,121.39,25.19,121.46);node["man_made"="bridge_pier"](25.16,121.41,25.18,121.43););out geom;'
+q='[out:json][timeout:120];(way["natural"="water"](25.12,121.38,25.21,121.47);relation["natural"="water"](25.12,121.38,25.21,121.47);way["waterway"="riverbank"](25.12,121.38,25.21,121.47);way["building"](25.125,121.39,25.19,121.46);relation["building"](25.125,121.39,25.19,121.46);way["highway"~"^(primary|secondary|tertiary|residential|unclassified|service|living_street)$"](25.13,121.39,25.18,121.46);node["man_made"="bridge_pier"](25.16,121.41,25.18,121.43););out geom;'
 raw=None
 for attempt in range(6):
     host=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'][attempt%2]
@@ -27,17 +27,21 @@ def join(parts):
             p+=x[1:]
         if closed(p): out.append(p)
     return out
-water=[]; buildings=[]; piers=[]
+water=[]; buildings=[]; piers=[]; roads=[]
 for e in raw['elements']:
     t=e.get('tags',{}); p=ring(e.get('geometry',[]))
     if e['type']=='node':
         piers.append({'lat':e['lat'],'lon':e['lon'],'tags':t}); continue
-    if 'building' in t and closed(p):
+    if 'highway' in t:
+        if len(p)>1: roads.append({'points':p,'kind':t['highway']})
+        continue
+    if 'building' in t:
+        rings=[p] if closed(p) else join([ring(m['geometry']) for m in e.get('members',[]) if m.get('role')=='outer' and m.get('geometry')])
         try: h=float(t.get('height','').replace(' m','')); source='height'
         except ValueError:
             try: h=float(t['building:levels'])*3; source='levels'
             except (ValueError,KeyError): h=9; source='estimate'
-        buildings.append({'ring':p,'height':max(2,min(300,h)),'source':source})
+        for p in rings: buildings.append({'ring':p,'height':max(2,min(300,h)),'source':source})
     elif e['type']=='relation':
         outer=join([ring(m['geometry']) for m in e.get('members',[]) if m.get('role')=='outer' and m.get('geometry')])
         inner=join([ring(m['geometry']) for m in e.get('members',[]) if m.get('role')=='inner' and m.get('geometry')])
@@ -45,5 +49,5 @@ for e in raw['elements']:
     elif closed(p): water.append({'outer':[p],'inner':[]})
 assert water and buildings, 'Missing geographic data'
 Path('data').mkdir(exist_ok=True)
-Path('data/scene.json').write_text(json.dumps({'source':'OpenStreetMap','water':water,'buildings':buildings,'piers':piers},separators=(',',':')))
+Path('data/scene.json').write_text(json.dumps({'source':'OpenStreetMap','water':water,'buildings':buildings,'piers':piers,'roads':roads},separators=(',',':')))
 print(len(water),len(buildings),len(piers))
