@@ -1,0 +1,39 @@
+import json, urllib.request, urllib.parse
+from pathlib import Path
+q='[out:json][timeout:120];(way["natural"="water"](25.12,121.38,25.21,121.47);relation["natural"="water"](25.12,121.38,25.21,121.47);way["waterway"="riverbank"](25.12,121.38,25.21,121.47);way["building"](25.15,121.40,25.19,121.46);node["man_made"="bridge_pier"](25.16,121.41,25.18,121.43););out geom;'
+req=urllib.request.Request('https://overpass-api.de/api/interpreter',data=urllib.parse.urlencode({'data':q}).encode(),headers={'User-Agent':'Taiwan-Fireworks-AI/1.6'})
+with urllib.request.urlopen(req,timeout=180) as res: raw=json.load(res)
+def ring(g): return [[p['lat'],p['lon']] for p in g]
+def closed(p): return len(p)>=4 and p[0]==p[-1]
+def join(parts):
+    out=[]
+    while parts:
+        p=parts.pop()
+        while not closed(p):
+            match=next((i for i,x in enumerate(parts) if x[0]==p[-1] or x[-1]==p[-1]),None)
+            if match is None: break
+            x=parts.pop(match)
+            if x[-1]==p[-1]: x.reverse()
+            p+=x[1:]
+        if closed(p): out.append(p)
+    return out
+water=[]; buildings=[]; piers=[]
+for e in raw['elements']:
+    t=e.get('tags',{}); p=ring(e.get('geometry',[]))
+    if e['type']=='node':
+        piers.append({'lat':e['lat'],'lon':e['lon'],'tags':t}); continue
+    if 'building' in t and closed(p):
+        try: h=float(t.get('height','').replace(' m','')); source='height'
+        except ValueError:
+            try: h=float(t['building:levels'])*3; source='levels'
+            except (ValueError,KeyError): h=9; source='estimate'
+        buildings.append({'ring':p,'height':max(2,min(300,h)),'source':source})
+    elif e['type']=='relation':
+        outer=join([ring(m['geometry']) for m in e.get('members',[]) if m.get('role')=='outer' and m.get('geometry')])
+        inner=join([ring(m['geometry']) for m in e.get('members',[]) if m.get('role')=='inner' and m.get('geometry')])
+        if outer: water.append({'outer':outer,'inner':inner})
+    elif closed(p): water.append({'outer':[p],'inner':[]})
+assert water and buildings, 'Missing geographic data'
+Path('data').mkdir(exist_ok=True)
+Path('data/scene.json').write_text(json.dumps({'source':'OpenStreetMap','water':water,'buildings':buildings,'piers':piers},separators=(',',':')))
+print(len(water),len(buildings),len(piers))
