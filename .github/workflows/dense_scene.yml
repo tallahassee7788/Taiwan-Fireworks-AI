@@ -1,0 +1,47 @@
+name: V1.7 dense geographic data
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/build_dense.py'
+      - 'scripts/build_surface.py'
+      - '.github/workflows/dense_scene.yml'
+permissions:
+  contents: write
+concurrency:
+  group: dense-geography
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        layer: [dense, surface]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install overturemaps 'shapely>=2' pillow
+      - run: python scripts/build_${{ matrix.layer }}.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.layer }}
+          path: data/${{ matrix.layer }}.json
+  publish:
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: data
+          merge-multiple: true
+      - run: |
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add data
+          git diff --cached --quiet || (git commit -m "Publish V1.7 verified geographic layers" && git pull --rebase && git push)
