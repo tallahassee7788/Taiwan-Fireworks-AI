@@ -1,6 +1,6 @@
 import json, urllib.request, urllib.parse, time
 from pathlib import Path
-q='[out:json][timeout:120];(way["natural"="water"](25.12,121.38,25.21,121.47);relation["natural"="water"](25.12,121.38,25.21,121.47);way["waterway"="riverbank"](25.12,121.38,25.21,121.47);way["building"](25.15,121.40,25.19,121.46);node["man_made"="bridge_pier"](25.16,121.41,25.18,121.43););out geom;'
+q='[out:json][timeout:120];(way["natural"="water"](25.12,121.38,25.21,121.47);relation["natural"="water"](25.12,121.38,25.21,121.47);way["waterway"="riverbank"](25.12,121.38,25.21,121.47);way["building"](25.125,121.39,25.19,121.46);node["man_made"="bridge_pier"](25.16,121.41,25.18,121.43););out geom;'
 raw=None
 for attempt in range(6):
     host=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'][attempt%2]
