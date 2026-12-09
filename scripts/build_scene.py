@@ -1,8 +1,18 @@
-import json, urllib.request, urllib.parse
+import json, urllib.request, urllib.parse, time
 from pathlib import Path
 q='[out:json][timeout:120];(way["natural"="water"](25.12,121.38,25.21,121.47);relation["natural"="water"](25.12,121.38,25.21,121.47);way["waterway"="riverbank"](25.12,121.38,25.21,121.47);way["building"](25.15,121.40,25.19,121.46);node["man_made"="bridge_pier"](25.16,121.41,25.18,121.43););out geom;'
-req=urllib.request.Request('https://overpass-api.de/api/interpreter',data=urllib.parse.urlencode({'data':q}).encode(),headers={'User-Agent':'Taiwan-Fireworks-AI/1.6'})
-with urllib.request.urlopen(req,timeout=180) as res: raw=json.load(res)
+raw=None
+for attempt in range(6):
+    host=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'][attempt%2]
+    try:
+        req=urllib.request.Request(host,data=urllib.parse.urlencode({'data':q}).encode(),headers={'User-Agent':'Taiwan-Fireworks-AI/1.6'})
+        with urllib.request.urlopen(req,timeout=180) as res: candidate=json.load(res)
+        if candidate.get('remark') or not candidate.get('elements'): raise ValueError('Incomplete Overpass response')
+        raw=candidate; break
+    except (OSError,ValueError) as e:
+        print('Overpass attempt',attempt+1,'failed:',type(e).__name__)
+        if attempt<5: time.sleep(10*(attempt+1))
+if raw is None: raise SystemExit('All Overpass attempts failed; previous scene preserved')
 def ring(g): return [[p['lat'],p['lon']] for p in g]
 def closed(p): return len(p)>=4 and p[0]==p[-1]
 def join(parts):
