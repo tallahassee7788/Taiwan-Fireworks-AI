@@ -1,0 +1,27 @@
+name: CWA wind observations
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '7,17,27,37,47,57 * * * *'
+  push:
+    paths:
+      - scripts/build_wind.py
+      - .github/workflows/cwa_wind.yml
+permissions:
+  contents: write
+concurrency:
+  group: cwa-wind
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/build_wind.py
+        env:
+          CWA_API_KEY: ${{ secrets.CWA_API_KEY }}
+      - run: |
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add data/wind.json
+          git diff --cached --quiet || (git commit -m "Update CWA wind observations" && git pull --rebase && git push)
