@@ -1,0 +1,19 @@
+name: CWA scheduler heartbeat
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  heartbeat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Record trigger and UTC time
+        env:
+          EVENT: ${{ github.event_name }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          echo "event=$EVENT run_id=$RUN_ID"
+          date -u +'%Y-%m-%dT%H:%M:%SZ'
