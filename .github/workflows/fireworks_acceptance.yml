@@ -7,12 +7,15 @@ on:
       - scripts/browser_test.cjs
       - scripts/build_scene.py
       - .github/workflows/fireworks_acceptance.yml
+  schedule:
+    - cron: '*/10 * * * *'
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
   browser:
     runs-on: ubuntu-latest
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,6 +26,7 @@ jobs:
       - run: python3 -m http.server 8000 > /tmp/fireworks-http.log 2>&1 &
       - run: node scripts/browser_test.cjs
   geography:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
