@@ -34,6 +34,39 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+      - name: Offline geographic preservation fault injection
+        run: |
+          python3 - <<'PY'
+          import runpy, tempfile, os, json, hashlib, io
+          from pathlib import Path
+          from unittest.mock import patch
+          script=Path('scripts/build_scene.py').resolve()
+          original=Path('data/scene.json').read_bytes()
+          ring=[{'lat':25.15,'lon':121.42},{'lat':25.16,'lon':121.42},{'lat':25.16,'lon':121.43},{'lat':25.15,'lon':121.42}]
+          partial={'elements':[{'type':'way','tags':{'natural':'water'},'geometry':ring},{'type':'way','tags':{'building':'yes'},'geometry':ring},{'type':'way','tags':{'highway':'residential'},'geometry':ring}]}
+          for mode in ('all_sources_fail','partial_response'):
+              cwd=os.getcwd()
+              with tempfile.TemporaryDirectory() as tmp:
+                  try:
+                      os.chdir(tmp)
+                      p=Path('data/scene.json')
+                      p.parent.mkdir()
+                      p.write_bytes(original)
+                      with patch('time.sleep'), patch('urllib.request.urlopen',side_effect=OSError('injected outage') if mode=='all_sources_fail' else None,return_value=io.BytesIO(json.dumps(partial).encode())) as fetch:
+                          try:
+                              runpy.run_path(str(script),run_name='__main__')
+                          except SystemExit as e:
+                              expected='All Overpass attempts failed' if mode=='all_sources_fail' else 'Geographic quality guard'
+                              assert expected in str(e),str(e)
+                          else:
+                              raise AssertionError('Invalid scene accepted')
+                          assert fetch.call_count==(6 if mode=='all_sources_fail' else 1)
+                      assert p.read_bytes()==original
+                      assert not p.with_suffix('.tmp').exists()
+                      print('PASS GEOGRAPHIC PRESERVATION',mode,hashlib.sha256(original).hexdigest())
+                  finally:
+                      os.chdir(cwd)
+          PY
       - run: python3 scripts/build_scene.py
       - run: |
           git config user.name github-actions
