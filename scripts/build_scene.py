@@ -49,5 +49,18 @@ for e in raw['elements']:
     elif closed(p): water.append({'outer':[p],'inner':[]})
 assert water and buildings, 'Missing geographic data'
 Path('data').mkdir(exist_ok=True)
-Path('data/scene.json').write_text(json.dumps({'source':'OpenStreetMap','water':water,'buildings':buildings,'piers':piers,'roads':roads},separators=(',',':')))
+scene={'source':'OpenStreetMap','water':water,'buildings':buildings,'piers':piers,'roads':roads}
+path=Path('data/scene.json')
+if path.exists():
+    previous=json.loads(path.read_text())
+    for key in ('water','buildings','roads','piers'):
+        before=len(previous.get(key,[]))
+        after=len(scene[key])
+        if before and after < before * 0.9:
+            raise SystemExit(f'Geographic quality guard: {key} {before} -> {after}; previous scene preserved')
+if not roads: raise SystemExit('Missing roads; previous scene preserved')
+tmp=path.with_suffix('.tmp')
+tmp.write_text(json.dumps(scene,separators=(',',':')))
+tmp.replace(path)
+print('GEOGRAPHIC_QUALITY', {key:len(scene[key]) for key in ('water','buildings','roads','piers')})
 print(len(water),len(buildings),len(piers))
