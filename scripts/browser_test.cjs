@@ -43,7 +43,7 @@ await check('production endpoint',async()=>{const p=await browser.newPage();try{
 
 ;(async()=>{const browser=await chromium.launch();try{const p=await browser.newPage();await p.goto('http://127.0.0.1:8000');await p.locator('#lat').fill('25.139313');await p.locator('#lon').fill('121.420646');await p.waitForTimeout(1800);await p.locator('#windPanel').evaluate(e=>e.open=true);await p.waitForFunction(()=>document.querySelectorAll('.windMarker').length===10,{},{timeout:100000});console.log('PASS LIVE WIND RENDER',await p.locator('#windStatus').textContent());await p.evaluate(()=>{Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition:(ok,err)=>err({code:3}),watchPosition:()=>1,clearWatch:()=>{}}})});await p.locator('#gps').click();await p.waitForFunction(()=>document.querySelector('#status').textContent.includes('定位失敗'),{},{timeout:50000});assert.equal(await p.locator('#gps').isEnabled(),true);await p.locator('#lat').fill('25.15');await p.locator('#lon').fill('121.43');assert.equal(await p.locator('#lat').inputValue(),'25.15');assert.equal(await p.locator('#lon').inputValue(),'121.43');console.log('PASS GPS simulated final timeout and manual coordinates');}finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});
 
-;(async()=>{const browser=await chromium.launch();try{const p=await browser.newPage();await p.goto('http://127.0.0.1:8000');const results=await p.evaluate(()=>{for(const [id,v] of Object.entries({la:25,lb:25,lo:121,lp:121,lat:25.1,lon:121}))document.getElementById(id).value=v;return [[0.5,0,'偏高'],[3,180,'高'],[3,0,'低'],[3,90,'中'],[3,999,'未知']].map(([speed,dir,expected])=>{photoWeatherAdvice({speed,dir});return {expected,actual:document.getElementById('photoWeatherAdvice').textContent}})});for(const r of results)assert.ok(r.actual.startsWith('卡煙風險：'+r.expected),JSON.stringify(r));console.log('PASS SMOKE SCENARIOS',JSON.stringify(results));}finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});
+;(async()=>{const browser=await chromium.launch();try{const p=await browser.newPage();await p.goto('http://127.0.0.1:8000');const results=await p.evaluate(()=>{for(const [latId,lonId] of platformFieldPairs){document.getElementById(latId).value=25;document.getElementById(lonId).value=121;}for(const [id,v] of Object.entries({lat:25.1,lon:121}))document.getElementById(id).value=v;return [[0.5,0,'偏高'],[3,180,'高'],[3,0,'低'],[3,90,'中'],[3,999,'未知']].map(([speed,dir,expected])=>{photoWeatherAdvice({speed,dir});return {expected,actual:document.getElementById('photoWeatherAdvice').textContent}})});for(const r of results)assert.ok(r.actual.startsWith('卡煙風險：'+r.expected),JSON.stringify(r));console.log('PASS SMOKE SCENARIOS',JSON.stringify(results));}finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});
 
 ;(async()=>{const browser=await chromium.launch();try{
 for(const mode of ['network','http500','badjson','incomplete']){
@@ -56,4 +56,27 @@ for(const mode of ['network','http500','badjson','incomplete']){
  console.log('PASS GEOGRAPHIC BROWSER FALLBACK',mode,JSON.stringify(proof));await p.close();
 }
 const p=await browser.newPage();const forbidden=[];p.on('request',r=>{if(/cwa\.gov\.tw|cwb\.gov\.tw|\/wind\.json(?:\?|$)/i.test(r.url()))forbidden.push(r.url())});await p.goto('https://tallahassee7788.github.io/Taiwan-Fireworks-AI/?networkaudit='+Date.now());await p.locator('#lat').fill('25.139313');await p.locator('#lon').fill('121.420646');await p.locator('#refreshWeather').click();await p.waitForTimeout(25000);assert.deepEqual(forbidden,[]);console.log('PASS NO CWA OR WIND JSON production network audit');await p.close();
+}finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});
+
+;(async()=>{const browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']}:{});try{
+const p=await browser.newPage();const errors=[];p.on('pageerror',e=>errors.push(e.message));
+await p.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:8000/')?r.continue():r.abort());
+await p.goto('http://127.0.0.1:8000');await p.waitForFunction(()=>document.querySelectorAll('#rows tr').length===9);
+const expected=[[25.172655,121.422314],[25.171747,121.425118],[25.170349,121.427666],[25.168341,121.429663],[25.167174,121.432348],[25.165847,121.434942],[25.164412,121.437466],[25.162664,121.439739],[25.160723,121.441814]].reverse();
+const get=()=>p.evaluate(()=>getPlatformPoints());
+assert.deepEqual(await get(),expected);
+const proof=await p.evaluate(()=>{const q=getPlatformPoints();return {distances:q.slice(1).map((x,i)=>geo(...q[i],...x)[0]),center:platformCenterPoint(),span:document.getElementById('platformSpan').textContent}});
+assert.ok(proof.distances.every(d=>Math.abs(d-300)<2));assert.deepEqual(proof.center,expected[4]);assert.match(proof.span,/船列累計長度/);
+await p.evaluate(()=>{document.getElementById('lat').value='25.139313';document.getElementById('lon').value='121.420646';draw()});
+const rows=await p.evaluate(()=>[...document.querySelectorAll('#rows tr')].map(t=>[...t.cells].map(c=>c.textContent)));
+assert.equal(rows.length,9);
+const expectedRows=await p.evaluate(()=>getPlatformPoints().map((x,i)=>{let [d,b]=geo(n('lat'),n('lon'),...x);return [String(9-i),d.toFixed(0),deg(b)]}));
+assert.deepEqual(rows,expectedRows);
+await p.evaluate(()=>{localStorage.setItem(storageKey,JSON.stringify({la:'25.165653',lo:'121.438991',lb:'25.172250',lp:'121.423689',f:'44',panX:'12'}))});await p.reload();assert.deepEqual(await get(),expected);assert.equal(await p.locator('#f').inputValue(),'44');assert.equal(await p.locator('#panX').inputValue(),'12');
+await p.evaluate(()=>{localStorage.setItem(storageKey,JSON.stringify({la:'25.16',lo:'121.44',lb:'25.17',lp:'121.42',f:'55'}))});await p.reload();
+let custom=await get();assert.deepEqual(custom[0],[25.16,121.44]);assert.deepEqual(custom[8],[25.17,121.42]);assert.deepEqual(custom[4],[25.165,121.43]);
+await p.locator('#resetPlatforms').evaluate(e=>e.click());assert.deepEqual(await get(),expected);assert.equal(await p.locator('#f').inputValue(),'55');
+await p.evaluate(()=>{let e=document.getElementById('p5Lat');e.value='25.167';e.dispatchEvent(new Event('change'))});assert.equal((await get())[4][0],25.167);await p.reload();assert.equal((await get())[4][0],25.167);
+await p.evaluate(()=>{let e=document.getElementById('p5Lat');e.value='';e.dispatchEvent(new Event('change'))});assert.equal(await get(),null);assert.match(await p.locator('#platformSpan').textContent(),/請輸入有效座標/);
+await p.locator('#resetPlatforms').evaluate(e=>e.click());assert.deepEqual(await get(),expected);assert.deepEqual(errors,[]);console.log('PASS PLATFORM CURVE',JSON.stringify(proof));await p.close();
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});
