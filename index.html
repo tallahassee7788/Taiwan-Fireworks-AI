@@ -31,7 +31,7 @@ const cwaAge=p=>(Date.now()-Date.parse(p?.time))/60000;
 const cwaFresh=p=>Number.isFinite(cwaAge(p))&&cwaAge(p)>=-5&&cwaAge(p)<=60;
 const cwaValid=p=>p&&cwaFresh(p)&&Number.isFinite(p.speed)&&p.speed>=0;
 function cwaFmt(v,u=''){return Number.isFinite(v)?v+u:'未提供'}
-function cwaTime(t){return Number.isFinite(Date.parse(t))?new Date(t).toLocaleString('zh-TW',{timeZone:'Asia/Taipei',hour12:false}):'未提供'}
+function cwaTime(t){return Number.isFinite(typeof t==='number'?t:Date.parse(t))?new Date(t).toLocaleString('zh-TW',{timeZone:'Asia/Taipei',hour12:false}):'未提供'}
 function renderCwa(){
  const cards=$('cwaCards');cards.replaceChildren();
  let fresh=0;
