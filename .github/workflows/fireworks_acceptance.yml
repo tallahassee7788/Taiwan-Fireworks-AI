@@ -5,6 +5,9 @@ on:
     paths:
       - index.html
       - scripts/browser_test.cjs
+      - scripts/build_cwa_stations.py
+      - scripts/test_cwa_stations.py
+      - scripts/cwa_browser_test.cjs
       - scripts/build_scene.py
       - .github/workflows/fireworks_acceptance.yml
   schedule:
@@ -24,6 +27,7 @@ jobs:
       - run: npm install --no-save playwright
       - run: npx playwright install --with-deps chromium
       - run: python3 -m http.server 8000 > /tmp/fireworks-http.log 2>&1 &
+      - run: node scripts/cwa_browser_test.cjs
       - run: node scripts/browser_test.cjs
   geography:
     if: github.event_name != 'schedule'
@@ -77,5 +81,35 @@ jobs:
           for attempt in 1 2 3; do
             git pull --rebase origin main && git push origin HEAD:main && exit 0
             sleep 10
+          done
+          exit 1
+
+  cwa_observation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    concurrency:
+      group: fireworks-cwa-observation
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Test four station parser
+        run: python3 scripts/test_cwa_stations.py
+      - name: Fetch CWA four station observations
+        env:
+          CWA_API_KEY: ${{ secrets.CWA_API_KEY }}
+        run: python3 scripts/build_cwa_stations.py
+      - name: Publish only four station snapshot
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add data/cwa-stations.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Update four CWA observations"
+          for attempt in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep 5
           done
           exit 1
