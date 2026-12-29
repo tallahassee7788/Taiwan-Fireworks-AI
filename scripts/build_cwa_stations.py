@@ -38,7 +38,9 @@ def rows(data,source,now):
 def fetch(key,source):
     url='https://opendata.cwa.gov.tw/api/v1/rest/datastore/'+source+'?'+urllib.parse.urlencode({'Authorization':key,'format':'JSON'})
     try:
-        with urllib.request.urlopen(url,timeout=45) as res: return json.load(res)
+        with urllib.request.urlopen(urllib.request.Request(url,headers={'Origin':'https://tallahassee7788.github.io'}),timeout=45) as res:
+            print(source,'CORS allow origin:',res.headers.get('Access-Control-Allow-Origin','missing'))
+            return json.load(res)
     except Exception as exc:
         # Do not print exception text or request URL; they could contain the API key.
         print(source,'request failed',type(exc).__name__,getattr(exc,'code',''))

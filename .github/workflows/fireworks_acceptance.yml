@@ -28,6 +28,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: python3 -m http.server 8000 > /tmp/fireworks-http.log 2>&1 &
       - run: node scripts/cwa_browser_test.cjs
+        env:
+          CWA_API_KEY: ${{ secrets.CWA_API_KEY }}
       - run: node scripts/browser_test.cjs
   geography:
     if: github.event_name != 'schedule'
